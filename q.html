@@ -65,14 +65,9 @@ const get=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 function set(o,p,v){const k=p.split(".");let a=o;for(let i=0;i<k.length-1;i++){if(a[k[i]]==null)a[k[i]]={};a=a[k[i]]}a[k[k.length-1]]=v}
 // Roles the player ticked (batting, bowling, wicket-keeping). Questions for a role they didn't tick are skipped.
 const R=()=>ans.roles||(ans.roles={});
-function roleOpts(){const r=R(),o=[];if(r.bat)o.push("Batter");if(r.bowl)o.push("Bowler");if(r.bat&&r.bowl)o.push("Batting all-rounder","Bowling all-rounder");if(r.wk)o.push("Wicket-keeper batter");return o}
+const roleOpts=()=>roleOptions(R());
 // The profile as the coach will receive it: skipped roles are filled in so the dashboard hides those sections too.
-function outProfile(){const r=R(),pr=Object.assign({},ans.profile);
-  if(!r.bat){pr.batHand="";pr.batPosition=""}
-  if(!r.bowl){pr.bowlArm="Doesn't bowl";pr.bowlType=""}else if(pr.bowlArm==="Doesn't bowl")pr.bowlArm="";
-  pr.keeper=r.wk?"Yes":"No";
-  const o=roleOpts();if(o.length===1)pr.role=o[0];else if(!o.includes(pr.role))pr.role="";
-  return pr}
+function outProfile(){const r=R(),pr=applyRoles(Object.assign({},ans.profile),r);if(!r.bat){pr.batHand="";pr.batPosition=""}return pr}
 const asP=()=>({ageGroup:ans.ageGroup,profile:outProfile()});
 const myAreas=()=>areasFor(asP()).filter(a=>R().bat||(a.key!=="bat"&&a.key!=="shots"));
 function inp(path,label,o={}){const v=get(ans,path)??"",id="f-"+path.replace(/\./g,"-");
