@@ -59,3 +59,12 @@ and set up custom SMTP before inviting many players, because the built-in email 
 To add another coach later: in SQL, `drop trigger only_approved_signups on auth.users;`, invite them, insert their
 `auth.users` id and email into `coaches`, then re-run the trigger section of `schema.sql`.
 Old `r.html#r=CODE` share links keep working until the coach clicks **Turn off old link**.
+
+## Squad summary and group planning
+
+Two coach-only pages, opened from the buttons above the player list. The summary is also what you see when no player is open.
+
+- **Squad summary**: player count, squads, male/female split, age groups, current injuries, every open IDP action (soonest first) and this week's training sessions (Monday to Sunday, grouped when several players share a session). Follows the squad filter.
+- **Group planning**: tick several players to see their weakest shared skill areas, the individual skills most of them rate 4 or below, shared IDP goal themes and four-corner spread, the app's suggested development areas, welfare checks (injury, medical, bowling action, consent), and fixed / dynamic / scenario session ideas. **Copy plan outline** copies a text summary.
+
+Gender (`profile.gender`) and injury status (`profile.injuryStatus`) live in the player's profile. Neither is sent to the player page, and no database change is needed.

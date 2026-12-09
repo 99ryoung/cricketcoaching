@@ -155,6 +155,27 @@ td.n,th.n{text-align:right}
 .bar{display:grid;grid-template-columns:150px minmax(0,1fr) 40px;gap:10px;align-items:center;font-size:14px}
 .bar .track{height:10px;background:var(--surface-2);border-radius:5px;overflow:hidden}
 .bar .fill{height:100%;background:var(--accent);border-radius:5px}
+.viewnav{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.viewnav .btn{justify-content:center;padding:6px 8px;font-size:13px}
+.viewnav .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:2px}
+.kpi b{font-family:var(--display);font-size:32px;line-height:1;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kpi small{font-size:12.5px;color:var(--muted)}
+.kpi.bad b{color:var(--ball)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);font-weight:700;cursor:pointer;text-align:left}
+.linkbtn:hover{text-decoration:underline}
+.pick{display:grid;gap:12px}
+.pick-sq{display:grid;gap:6px}
+.pick-sq .row b{font-size:14px;text-transform:uppercase;letter-spacing:.05em}
+.pick-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 12px}
+.pick-list .check{font-size:14px}
+.pick-list .note{font-size:12px}
+.mini{display:inline-block;width:70px;height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;vertical-align:middle;margin-right:6px}
+.mini i{display:block;height:100%;background:var(--accent)}
+.mini.low i{background:var(--ball)}
 .bar b{text-align:right;font-variant-numeric:tabular-nums}
 .sw-grid{display:grid;align-items:start;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
 ul.sk{list-style:none;margin:0;padding:0}
@@ -219,6 +240,7 @@ body.pm-on{overflow:hidden}
   <div class="banner" id="banner" hidden></div>
   <aside class="rail">
     <div class="rail-head">
+      <div class="viewnav" role="group" aria-label="Squad pages"><button class="btn" type="button" data-view="summary" aria-pressed="false">Squad summary</button><button class="btn" type="button" data-view="group" aria-pressed="false">Group planning</button></div>
       <h2>Players</h2>
       <div class="seg" id="squadFilter" role="group" aria-label="Filter by squad"></div>
     </div>
@@ -267,6 +289,9 @@ const EFFECTIVE=[
  ["wrist","Wrist, fingers and seam or revs"],["follow","Follow-through toward target"],
  ["acc","Line and length under pressure"],["pace","Pace or revolutions"],["vary","Variations under control"]
 ];
+const GENDERS=["Male","Female","Other or prefer not to say"];
+const INJURY_STATUS=["Fit to play","Playing with an injury","Injured, not playing"];
+const isInjured=p=>p.profile.injuryStatus==="Playing with an injury"||p.profile.injuryStatus==="Injured, not playing";
 const CORNERS=["Technical","Tactical","Physical","Psychological","Social"];
 const STATUSES=["Not started","In progress","Achieved","Paused"];
 const OWNERS=["Player","Coach","Player and coach","Parent or guardian"];
@@ -302,7 +327,7 @@ const fmtDate=d=>{if(!d)return"";const t=new Date(d+"T12:00:00");return isNaN(t)
 const clone=o=>JSON.parse(JSON.stringify(o));
 function blank(squad){return{name:"",squad:squad||"Seniors",ageGroup:"Adult",createdAt:today(),updatedAt:"",
  consent:{guardianName:"",given:false,date:"",photoVideo:false,medicalShare:false},
- profile:{injuries:"",medical:"",otherSports:"",seasons:"",clubs:"",highestLevel:"",formats:"",role:"",keeper:"",batHand:"",bowlArm:"",bowlType:"",batPosition:"",ambitionSeason:"",ambitionLong:"",enjoy:"",improve:"",learn:"",coachNotes:""},
+ profile:{gender:"",injuryStatus:"",injuries:"",medical:"",otherSports:"",seasons:"",clubs:"",highestLevel:"",formats:"",role:"",keeper:"",batHand:"",bowlArm:"",bowlType:"",batPosition:"",ambitionSeason:"",ambitionLong:"",enjoy:"",improve:"",learn:"",coachNotes:""},
  assessments:[],bowling:{date:"",actionType:"",counterRot:"",pain:"",checks:{},spell:"",day:"",daysWeek:"",effective:{},video:"",notes:""},
  goals:[],reviews:[],sessions:[],matchData:{seasons:[]},nextReview:""}}
 function norm(p){const b=blank();const o=Object.assign(b,p||{});o.consent=Object.assign(blank().consent,o.consent||{});o.profile=Object.assign(blank().profile,o.profile||{});if(!o.matchData||!Array.isArray(o.matchData.seasons))o.matchData={seasons:[]};o.matchData.seasons.forEach(x=>{if(!x.d)x.d={}});if(!SQUADS.includes(o.squad))o.squad=(o.ageGroup&&o.ageGroup!=="Adult")?"Juniors":"Seniors";if(!o.profile.fmt||typeof o.profile.fmt!=="object")o.profile.fmt={};if(["Fast","Fast-medium","Medium"].includes(o.profile.bowlType))o.profile.bowlType="Seam ("+o.profile.bowlType.toLowerCase()+")";if(o.profile.bowlType==="Left-arm orthodox")o.profile.bowlType="Left-arm orthodox (finger spin)";o.bowling=Object.assign(blank().bowling,o.bowling||{});o.bowling.checks=o.bowling.checks||{};o.bowling.effective=o.bowling.effective||{};["assessments","goals","reviews","sessions"].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.goals.forEach(g=>{if(!Array.isArray(g.actions))g.actions=[]});return o}
@@ -395,6 +420,7 @@ function renderRoster(){
   $("#plist").innerHTML=ids.map(id=>{const p=players[id],s=safety(p),a=actionStats(p);const chips=[];
     if(p.example)chips.push(`<span class="chip ex">Example</span>`);
     if(isJunior(p)&&!p.consent.given)chips.push(`<span class="chip bad">Consent needed</span>`);
+    if(isInjured(p))chips.push(`<span class="chip ${p.profile.injuryStatus==="Injured, not playing"?"bad":"warn"}">${p.profile.injuryStatus==="Injured, not playing"?"Injured":"Carrying injury"}</span>`);
     if(s.level!=="none")chips.push(`<span class="chip ${s.level}">Bowling: ${esc(s.label)}</span>`);
     if(a.overdue)chips.push(`<span class="chip bad">${a.overdue} overdue</span>`);
     if(a.open)chips.push(`<span class="chip">${a.open} open action${a.open>1?"s":""}</span>`);
@@ -446,7 +472,7 @@ function renderPanel(){
 }
 function panelProfile(){const p=local,jr=isJunior(p);
   return `<section class="card"><h3>Player details</h3>
-   <div class="grid">${inp("name","Name",{ph:jr?"First name and initial, e.g. Sam T":"e.g. Alex Morgan"})}${inp("squad","Squad",{select:SQUADS})}${inp("ageGroup","Age group",{select:AGE_GROUPS})}${inp("profile.role","Main role",{select:["Batter","Bowler","Batting all-rounder","Bowling all-rounder","Wicket-keeper batter","Wicket-keeper"]})}${inp("profile.keeper","Do you keep wicket?",{select:["Yes","No"],none:"Not asked yet"})}</div>${isKeeper(p)?"":`<p class="note">Wicket-keeping is left out of the skills radar and ratings until this is set to Yes.</p>`}</section>
+   <div class="grid">${inp("name","Name",{ph:jr?"First name and initial, e.g. Sam T":"e.g. Alex Morgan"})}${inp("squad","Squad",{select:SQUADS})}${inp("ageGroup","Age group",{select:AGE_GROUPS})}${inp("profile.gender","Gender",{select:GENDERS,none:"Not recorded"})}${inp("profile.role","Main role",{select:["Batter","Bowler","Batting all-rounder","Bowling all-rounder","Wicket-keeper batter","Wicket-keeper"]})}${inp("profile.keeper","Do you keep wicket?",{select:["Yes","No"],none:"Not asked yet"})}</div>${isKeeper(p)?"":`<p class="note">Wicket-keeping is left out of the skills radar and ratings until this is set to Yes.</p>`}</section>
   <section class="card"><h3>Cricket experience</h3>
    <h4 style="margin:0;font-family:var(--display);font-size:17px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent)">Batting and bowling</h4>
    <div class="grid">${inp("profile.batHand","Bats",{select:["Right-handed","Left-handed"]})}${inp("profile.batPosition","Preferred batting position",{select:["Opener","Top order (3-4)","Middle order (5-6)","Lower order (7+)","No preference"]})}${inp("profile.bowlArm","Bowls",{select:["Right-arm","Left-arm","Doesn't bowl"]})}${inp("profile.bowlType","Bowler type",{select:BOWL_TYPES})}</div>
@@ -458,6 +484,7 @@ function panelProfile(){const p=local,jr=isJunior(p);
    <div class="grid">${inp("consent.guardianName","Parent or guardian (name only)")}${inp("consent.date","Consent date",{type:"date"})}</div>
    <div class="grid">${chk("consent.given","Parent or guardian agrees to this development plan and assessments")}${chk("consent.photoVideo","Consent for photos and video for coaching only")}${chk("consent.medicalShare","Medical information shared with consent")}</div></section>`:""}
   <section class="card"><h3>Health and other sports</h3><p class="hint">Ask in the player's own words. Record only what's needed to coach them safely.</p>
+   <div class="grid">${inp("profile.injuryStatus","Injury status now",{select:INJURY_STATUS,none:"Not checked"})}</div>
    <div class="grid wide">${inp("profile.injuries","Current or recent injuries (last two years)",{area:1,ph:"e.g. Side strain June, now pain-free"})}${inp("profile.medical","Medical conditions the coach should know",{area:1,ph:"e.g. Asthma, inhaler in kit bag"})}${inp("profile.otherSports","Other sports played",{area:1,ph:"e.g. Football (keeper), county hockey"})}</div></section>
   <section class="card"><h3>Ambitions and preferences</h3>
    <div class="grid wide">${inp("profile.ambitionSeason","What do you want to achieve this season?",{area:1})}${inp("profile.ambitionLong","Where do you want your cricket to be in 2-3 years?",{area:1})}${inp("profile.enjoy","What do you enjoy most when you play?",{area:1})}${inp("profile.improve","What do you most want to get better at?",{area:1})}${inp("profile.learn","How do you learn best?",{area:1,ph:"Watching, being told, trying it, video…"})}${inp("profile.coachNotes","Coach notes",{area:1})}</div></section>
@@ -1010,6 +1037,173 @@ document.getElementById("signOut").addEventListener("click",()=>window.coachBack
 document.getElementById("setPw").addEventListener("click",()=>{const b=document.getElementById("pwBox");b.hidden=!b.hidden;if(!b.hidden)document.getElementById("newPw").focus()});
 document.getElementById("savePw").addEventListener("click",async()=>{const pw=document.getElementById("newPw").value,m=document.getElementById("pwMsg");if(pw.length<8){m.textContent=" Use at least 8 characters.";return}
   try{await window.coachBackend.setPassword(pw);m.textContent=" Saved. Use it next time you sign in.";document.getElementById("newPw").value=""}catch(e){m.textContent=" Couldn't save: "+(e.message||e.code)}});
+/* ---------- squad pages: summary and group planning (coach only) ---------- */
+let view=null, gsel=new Set(), gMsg="";
+const pad2=n=>String(n).padStart(2,"0");
+const localISO=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());
+function weekRange(){const d=new Date();const day=(d.getDay()+6)%7;const mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-day);const sun=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+6);return[localISO(mon),localISO(sun)]}
+const fmtDay=d=>{const t=new Date(d+"T12:00:00");return isNaN(t)?d:t.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})};
+// Gender for counting: Ladies squad players count as female until a gender is recorded.
+const genderOf=p=>p.profile.gender||(p.squad==="Ladies"?"Female":"");
+const pname=(id)=>`<button type="button" class="linkbtn" data-goplayer="${esc(id)}">${esc(players[id].name||"Unnamed player")}</button>`;
+const short=(t,n=140)=>{t=String(t||"").trim();return t.length>n?t.slice(0,n-1)+"…":t};
+function setView(v){
+  if(v&&cur){if(saveState.dirty){clearTimeout(saveState.timer);flush()}cur=null;local=null}
+  view=v;renderRoster();renderMain();
+}
+function renderNav(){document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.view===view)))}
+function renderView(){const m=$("#main");if(!m)return;renderNav();
+  m.innerHTML=view==="group"?viewGroup():viewSummary();
+}
+/* ----- summary ----- */
+function viewSummary(){
+  const ids=order.filter(id=>filter==="All"||players[id].squad===filter),P=ids.map(id=>[id,players[id]]),N=P.length;
+  const scope=filter==="All"?"All squads":filter;
+  const head=`<section class="phead"><div><h2>Squad summary</h2><div class="sub">${esc(scope)} · ${N} player${N===1?"":"s"}. Use the squad buttons on the left to narrow it down.</div></div></section>`;
+  if(!N)return head+`<section class="card"><p class="note">${order.length?"No players in this squad yet.":"No players yet. Use <b>+ Add player</b> to create the first file."}</p></section>`;
+  const t=today(),[wk0,wk1]=weekRange();
+  const g={Male:0,Female:0,"Other or prefer not to say":0,"":0};P.forEach(([,p])=>g[genderOf(p)]=(g[genderOf(p)]||0)+1);
+  const injured=P.filter(([,p])=>isInjured(p));
+  const unchecked=P.filter(([,p])=>!isInjured(p)&&p.profile.injuryStatus!=="Fit to play"&&String(p.profile.injuries||"").trim());
+  const reported=P.filter(([,p])=>p.playerEdit&&(p.playerEdit.fields||[]).includes("health"));
+  const acts=[];P.forEach(([id,p])=>p.goals.forEach((gl,gi)=>gl.actions.forEach(a=>{if(!a.done&&String(a.text||"").trim())acts.push({id,a,gl,gi})})));
+  acts.sort((x,y)=>((x.a.due||"9999")<(y.a.due||"9999")?-1:(x.a.due||"9999")>(y.a.due||"9999")?1:0));
+  const overdue=acts.filter(x=>x.a.due&&x.a.due<t).length;
+  const ses=[];P.forEach(([id,p])=>p.sessions.forEach((s,si)=>{if(s.date&&s.date>=wk0&&s.date<=wk1)ses.push({id,p,s,si})}));
+  const grp={};ses.forEach(x=>{const k=[x.s.date,x.s.time||"",x.s.type||"",(x.s.venue||"").trim().toLowerCase()].join("|");(grp[k]=grp[k]||[]).push(x)});
+  const slots=Object.values(grp).sort((a,b)=>(a[0].s.date+(a[0].s.time||"99")).localeCompare(b[0].s.date+(b[0].s.time||"99")));
+  let next=null;if(!slots.length)P.forEach(([,p])=>p.sessions.forEach(s=>{if(s.date&&s.date>wk1&&(!next||s.date<next))next=s.date}));
+  // squads and age groups
+  const sq=SQUADS.map(s=>[s,P.filter(([,p])=>p.squad===s)]).filter(x=>x[1].length);
+  const ag=AGE_GROUPS.map(a=>[a,P.filter(([,p])=>p.ageGroup===a)]).filter(x=>x[1].length);
+  const gcols=[["Male","Male"],["Female","Female"],["Other or prefer not to say","Other"],["","Not recorded"]].filter(([k])=>k===""?g[""]>0:true);
+  const gRow=(label,list)=>`<tr><td>${esc(label)}</td>${gcols.map(([k])=>`<td class="n">${list.filter(([,p])=>genderOf(p)===k).length||""}</td>`).join("")}<td class="n"><b>${list.length}</b></td></tr>`;
+  const ladiesGuess=P.filter(([,p])=>!p.profile.gender&&p.squad==="Ladies").length;
+  const maxAg=Math.max(...ag.map(x=>x[1].length));
+  return head+`<div class="kpis">
+    <div class="kpi"><span>Players</span><b>${N}</b><small>${sq.map(([s,l])=>esc(s)+" "+l.length).join(" · ")}</small></div>
+    <div class="kpi"><span>Male / Female</span><b>${g.Male} / ${g.Female}</b><small>${g[""]?g[""]+" not recorded":"All recorded"}${g["Other or prefer not to say"]?" · "+g["Other or prefer not to say"]+" other":""}</small></div>
+    <div class="kpi ${injured.length?"bad":""}"><span>Injured</span><b>${injured.length}</b><small>${unchecked.length?unchecked.length+" to check":"Status up to date"}</small></div>
+    <div class="kpi ${overdue?"bad":""}"><span>Open actions</span><b>${acts.length}</b><small>${overdue} overdue</small></div>
+    <div class="kpi"><span>Sessions this week</span><b>${slots.length}</b><small>${fmtDay(wk0)} to ${fmtDay(wk1)}</small></div>
+  </div>
+  <div class="two">
+   <section class="card"><h3>Squads and gender</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Squad</th>${gcols.map(([,l])=>`<th class="n">${l}</th>`).join("")}<th class="n">Total</th></tr></thead><tbody>${sq.map(([s,l])=>gRow(s,l)).join("")}${sq.length>1?gRow("All",P).replace("<tr>",'<tr style="font-weight:700">'):""}</tbody></table></div>
+    ${g[""]?`<p class="note">${g[""]} player${g[""]===1?" has":"s have"} no gender recorded. Add it in Player profile → Player details.</p>`:""}${ladiesGuess?`<p class="note">${ladiesGuess} Ladies player${ladiesGuess===1?" is":"s are"} counted as female until a gender is recorded.</p>`:""}
+   </section>
+   <section class="card"><h3>Age groups</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>Age group</th><th></th>${gcols.map(([,l])=>`<th class="n">${l}</th>`).join("")}<th class="n">Total</th></tr></thead><tbody>${ag.map(([a,l])=>`<tr><td>${esc(a)}</td><td><span class="mini"><i style="width:${Math.round(l.length/maxAg*100)}%"></i></span></td>${gcols.map(([k])=>`<td class="n">${l.filter(([,p])=>genderOf(p)===k).length||""}</td>`).join("")}<td class="n"><b>${l.length}</b></td></tr>`).join("")}</tbody></table></div>
+   </section>
+  </div>
+  <section class="card"><h3>Training sessions this week</h3><p class="hint">${fmtDay(wk0)} to ${fmtDay(wk1)}. Sessions with the same date, time, type and venue are grouped together.</p>
+   ${slots.length?`<div class="tbl-wrap"><table><thead><tr><th>When</th><th>Session</th><th>Players</th><th>Focus</th></tr></thead><tbody>${slots.map(L=>{const s=L[0].s;
+     const focus=[...new Set(L.flatMap(x=>(x.s.goals||[]).map(gid=>{const gl=x.p.goals.find(q=>q.id===gid);return gl?(gl.area||gl.corner||""):""}).concat(x.s.obj1?[x.s.obj1]:[])).filter(Boolean))];
+     return `<tr${s.date<t?' style="opacity:.6"':""}><td>${esc(fmtDay(s.date))}${s.time?" · "+esc(s.time):""}${s.duration?`<br><span class="note">${esc(s.duration)} min</span>`:""}</td><td>${esc(s.type||"Session")}${s.venue?`<br><span class="note">${esc(s.venue)}</span>`:""}${s.coach?`<br><span class="note">Coach: ${esc(s.coach)}</span>`:""}</td><td>${L.map(x=>pname(x.id)+(isInjured(x.p)?` <span class="chip bad">${esc(x.p.profile.injuryStatus==="Injured, not playing"?"Injured":"Carrying injury")}</span>`:"")).join("<br>")}</td><td>${esc(short(focus.join("; "),160))}</td></tr>`}).join("")}</tbody></table></div>`:`<p class="note">No sessions planned this week${next?". The next one is on "+esc(fmtDay(next)):""}. Plan sessions in each player's Training tab, or use Group planning.</p>`}
+  </section>
+  <section class="card"><h3>Injuries</h3><p class="hint">Only coaches see this. Set each player's status in Player profile → Health and other sports.</p>
+   ${injured.length?`<div class="tbl-wrap"><table><thead><tr><th>Player</th><th>Status</th><th>Details</th></tr></thead><tbody>${injured.map(([id,p])=>`<tr><td>${pname(id)}<br><span class="note">${esc(p.squad)} · ${esc(p.ageGroup)}</span></td><td><span class="chip ${p.profile.injuryStatus==="Injured, not playing"?"bad":"warn"}">${esc(p.profile.injuryStatus)}</span></td><td>${esc(short(p.profile.injuries,220))||'<span class="note">No details written</span>'}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Nobody is marked as injured.</p>`}
+   ${reported.length?`<div class="callout warn"><b>Health updates from players:</b> ${reported.map(([id])=>pname(id)).join(", ")}. Read their update and set their injury status.</div>`:""}
+   ${unchecked.length?`<div class="callout"><b>Injury notes on file, status not checked:</b> ${unchecked.map(([id])=>pname(id)).join(", ")}. Open each file and set the injury status so this page stays accurate.</div>`:""}
+  </section>
+  <section class="card"><div class="row"><h3>Open actions</h3><span class="spacer"></span><span class="note">${acts.length} open · ${overdue} overdue</span></div><p class="hint">Every IDP action not yet ticked off, soonest due first. Tick them off in the player's IDP goals tab.</p>
+   ${acts.length?`<div class="tbl-wrap"><table><thead><tr><th>Due</th><th>Player</th><th>Action</th><th>Owner</th></tr></thead><tbody>${acts.slice(0,60).map(({id,a,gl,gi})=>{const od=a.due&&a.due<t;return `<tr><td class="${od?"down":""}">${a.due?esc(fmtDate(a.due)):'<span class="note">No date</span>'}${od?"<br><span class=\"note\">Overdue</span>":""}</td><td>${pname(id)}</td><td>${esc(a.text)}<br><span class="note">Goal ${gi+1}${gl.corner?" · "+esc(gl.corner):""}${gl.goal?": "+esc(short(gl.goal,90)):""}</span></td><td>${esc(a.owner||"")}</td></tr>`}).join("")}</tbody></table></div>${acts.length>60?`<p class="note">Showing the first 60 of ${acts.length}.</p>`:""}`:`<p class="note">No open actions.</p>`}
+  </section>`;
+}
+/* ----- group planning ----- */
+const PRACTICE_KEY=a=>!a?null:/^Batting/.test(a)?"Batting":/^Bowling|deliveries/.test(a)?"Bowling":a==="Fielding"?"Fielding":a==="Wicket-keeping"?"Wicket-keeping":a==="Fitness"?"Fitness":/Tactical/.test(a)?"Tactical":null;
+const CORNER_OF={bat:"Technical",shots:"Technical",bowl:"Technical",deliv:"Technical",field:"Technical",wk:"Technical",fit:"Physical",tac:"Tactical"};
+function groupAnalysis(ids){const P=ids.map(id=>[id,players[id]]);
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  // area averages over the overview areas
+  const areaMap={};P.forEach(([id,p])=>{const {r}=ratingBasis(p);areasFor(p,true).forEach(a=>{const v=areaAvg(r,a);const e=areaMap[a.key]=areaMap[a.key]||{key:a.key,name:a.name,vals:[],applies:0};e.applies++;if(v!=null)e.vals.push([id,v])})});
+  const areas=Object.values(areaMap).map(e=>Object.assign(e,{avg:avg(e.vals.map(x=>x[1])),low:e.vals.slice().sort((a,b)=>a[1]-b[1])[0]})).sort((a,b)=>(a.avg??99)-(b.avg??99));
+  // individual skills
+  const sk={};P.forEach(([id,p])=>{const {r}=ratingBasis(p);areasFor(p).forEach(a=>a.items.forEach(([k,l])=>{if(typeof r[k]!=="number")return;const e=sk[k]=sk[k]||{k,label:l,area:a.name,vals:[]};e.vals.push([id,r[k]])}))});
+  const minRated=ids.length>1?2:1;
+  const skills=Object.values(sk).filter(e=>e.vals.length>=minRated).map(e=>Object.assign(e,{avg:avg(e.vals.map(x=>x[1])),weak:e.vals.filter(x=>x[1]<=4)})).sort((a,b)=>b.weak.length-a.weak.length||a.avg-b.avg).slice(0,12);
+  // goals by corner and area
+  const goals=[];P.forEach(([id,p])=>p.goals.forEach((g,gi)=>{if(g.status!=="Achieved"&&(g.goal||g.corner||g.area))goals.push({id,g,gi})}));
+  const corners=CORNERS.map(c=>{const rs=areas.filter(a=>CORNER_OF[a.key]===c&&a.avg!=null);const gs=goals.filter(x=>x.g.corner===c);return{c,rating:rs.length?avg(rs.map(a=>a.avg)):null,goals:gs,players:[...new Set(gs.map(x=>x.id))]}});
+  const byArea={};goals.forEach(x=>{const k=x.g.area||"No skill area set";(byArea[k]=byArea[k]||[]).push(x)});
+  const goalAreas=Object.entries(byArea).sort((a,b)=>new Set(b[1].map(x=>x.id)).size-new Set(a[1].map(x=>x.id)).size);
+  // suggested development areas
+  const sg={};P.forEach(([id,p])=>suggestions(p).forEach(s=>{const e=sg[s.title]=sg[s.title]||{title:s.title,corner:s.corner,area:s.area,ids:[]};if(!e.ids.includes(id))e.ids.push(id)}));
+  const sugs=Object.values(sg).sort((a,b)=>b.ids.length-a.ids.length).slice(0,10);
+  // practice focus: weakest rated areas, then shared goal areas
+  const focus=[];areas.filter(a=>a.avg!=null).forEach(a=>{const k=PRACTICE_KEY(a.name);if(k&&!focus.includes(k))focus.push(k)});
+  goalAreas.forEach(([a])=>{const k=PRACTICE_KEY(a);if(k&&!focus.includes(k))focus.unshift(k)});
+  const top=[];skills.forEach(s=>{const k=PRACTICE_KEY(s.area);if(k&&!top.includes(k))top.push(k)});
+  const practice=[...new Set(top.concat(focus))].slice(0,2);
+  // welfare
+  const welfare=P.filter(([,p])=>isInjured(p)||String(p.profile.medical||"").trim()||safety(p).level==="bad"||(isJunior(p)&&!p.consent.given));
+  return{P,areas,skills,corners,goalAreas,sugs,practice,welfare,goals};
+}
+function viewGroup(){
+  [...gsel].forEach(id=>{if(!players[id])gsel.delete(id)});
+  const head=`<section class="phead"><div><h2>Group planning</h2><div class="sub">Pick the players you're planning a session for to see what they have in common.</div></div><div class="row"><span class="note">${gsel.size} selected</span>${gsel.size?`<button class="btn small" type="button" data-gp="clear">Clear</button>`:""}</div></section>`;
+  if(!order.length)return head+`<section class="card"><p class="note">No players yet. Use <b>+ Add player</b> to create the first file.</p></section>`;
+  const picker=`<section class="card"><h3>Players</h3><div class="pick">${SQUADS.map(s=>{const L=order.filter(id=>players[id].squad===s);if(!L.length)return"";const all=L.every(id=>gsel.has(id));
+    return `<div class="pick-sq"><div class="row"><b>${esc(s)}</b><span class="note">${L.filter(id=>gsel.has(id)).length} of ${L.length}</span><button class="btn small" type="button" data-gp="${all?"none":"all"}" data-sq="${esc(s)}">${all?"Clear":"Select all"}</button></div>
+     <div class="pick-list">${L.map(id=>{const p=players[id];return `<label class="check"><input type="checkbox" data-gpick="${esc(id)}" ${gsel.has(id)?"checked":""}><span>${esc(p.name||"Unnamed player")} <span class="note">${esc(p.ageGroup)}${p.profile.role?" · "+esc(p.profile.role):""}</span>${isInjured(p)?` <span class="chip ${p.profile.injuryStatus==="Injured, not playing"?"bad":"warn"}">Injury</span>`:""}</span></label>`}).join("")}</div></div>`}).join("")}</div></section>`;
+  if(!gsel.size)return head+picker;
+  const ids=order.filter(id=>gsel.has(id)),A=groupAnalysis(ids),n=ids.length;
+  const nm=id=>esc((players[id].name||"Unnamed").trim());
+  const rated=A.P.filter(([,p])=>p.assessments.length).length;
+  const bar=v=>v==null?`<span class="note">Not rated</span>`:`<span class="mini ${v<=4.5?"low":""}"><i style="width:${v*10}%"></i></span><b>${v.toFixed(1)}</b>`;
+  return head+picker+`
+  ${rated<n?`<div class="callout warn">${n-rated} of the ${n} selected player${n-rated===1?" has":"s have"} no ratings yet, so they only count towards goals and welfare below.</div>`:""}
+  ${A.welfare.length?`<section class="card" style="border-color:var(--ball)"><h3>Before you plan</h3><p class="hint">Coach-only. Check these before the session.</p><ul style="margin:0;padding-left:18px;display:grid;gap:4px">${A.welfare.map(([id,p])=>{const b=[];if(isInjured(p))b.push(`<b>${esc(p.profile.injuryStatus)}</b>${p.profile.injuries?": "+esc(short(p.profile.injuries,160)):""}`);if(String(p.profile.medical||"").trim())b.push("Medical: "+esc(short(p.profile.medical,120)));if(safety(p).level==="bad")b.push("Bowling action: "+esc(safety(p).label));if(isJunior(p)&&!p.consent.given)b.push("No parent or guardian consent recorded");return `<li>${pname(id)}: ${b.join(" · ")}</li>`}).join("")}</ul></section>`:""}
+  <div class="two">
+   <section class="card"><h3>Skill areas, weakest first</h3><p class="hint">Group average of each player's latest ratings (coach scores take priority). Only players the area applies to are counted.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Area</th><th>Group average</th><th>Lowest</th><th class="n">Rated</th></tr></thead><tbody>${A.areas.map(a=>`<tr><td>${esc(a.name)}</td><td>${bar(a.avg)}</td><td>${a.low?`${nm(a.low[0])} <span class="note">${a.low[1].toFixed(1)}</span>`:""}</td><td class="n">${a.vals.length}/${a.applies}</td></tr>`).join("")}</tbody></table></div>
+   </section>
+   <section class="card"><h3>Four corners</h3><p class="hint">Ratings cover the technical, tactical and physical corners. Open IDP goals show where else the group is working.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Corner</th><th>Rating</th><th class="n">Open goals</th><th>Players</th></tr></thead><tbody>${A.corners.map(c=>`<tr><td>${esc(c.c)}</td><td>${c.rating==null?'<span class="note">—</span>':bar(c.rating)}</td><td class="n">${c.goals.length||""}</td><td>${c.players.map(nm).join(", ")}</td></tr>`).join("")}</tbody></table></div>
+   </section>
+  </div>
+  <section class="card"><h3>Common areas to develop</h3><p class="hint">Individual skills ranked by how many of the group rate 4 or below, then by group average.${n>1?" Only skills rated for at least two of them are shown.":""}</p>
+   ${A.skills.length?`<div class="tbl-wrap"><table><thead><tr><th>Skill</th><th>Group average</th><th>4 or below</th></tr></thead><tbody>${A.skills.map(s=>`<tr><td>${esc(s.label)} <span class="note">${esc(s.area)}</span></td><td>${bar(s.avg)} <span class="note">(${s.vals.length})</span></td><td>${s.weak.length?`<b class="down">${s.weak.length}</b> <span class="note">${s.weak.map(([id,v])=>nm(id)+" "+v).join(", ")}</span>`:'<span class="note">None</span>'}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">Not enough shared ratings yet. Add self or coach ratings in each player's Skills radar.</p>`}
+  </section>
+  <div class="two">
+   <section class="card"><h3>Shared IDP goal themes</h3><p class="hint">Goals not yet achieved, grouped by skill area.</p>
+    ${A.goalAreas.length?A.goalAreas.map(([a,L])=>`<div><b>${esc(a)}</b> <span class="note">${new Set(L.map(x=>x.id)).size} player${new Set(L.map(x=>x.id)).size===1?"":"s"}</span><ul style="margin:4px 0 0;padding-left:18px;font-size:14px">${L.map(x=>`<li>${nm(x.id)}: ${esc(short(x.g.goal||"(no goal written)",120))}${x.g.corner?` <span class="note">${esc(x.g.corner)}</span>`:""}</li>`).join("")}</ul></div>`).join(""):`<p class="note">No open IDP goals for these players.</p>`}
+   </section>
+   <section class="card"><h3>Suggested development areas</h3><p class="hint">The app's suggestions from each player's ratings and bowling check, most shared first.</p>
+    ${A.sugs.length?`<ul style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:14px">${A.sugs.map(s=>`<li><b>${esc(s.title)}</b> <span class="note">${esc(s.corner||"")}${s.area?" · "+esc(s.area):""}</span><br>${s.ids.length} of ${n}: ${s.ids.map(nm).join(", ")}</li>`).join("")}</ul>`:`<p class="note">No suggestions yet. They appear once players have ratings.</p>`}
+   </section>
+  </div>
+  ${A.practice.length?`<section class="card"><div class="row"><h3>Session ideas for this group</h3><span class="spacer"></span><button class="btn small" type="button" data-gp="copy">Copy plan outline</button><span class="note">${esc(gMsg)}</span></div><p class="hint">Built from the group's weakest shared areas: ${esc(A.practice.join(" and "))}. Move from fixed to dynamic to scenario practice.</p>
+   ${groupPractice(A).map(([l,d,s])=>`<div class="goal"><div class="goal-h"><span class="corner">${esc(l)}</span><span class="note">${esc(d)}</span></div><div style="font-size:14px">${esc(s)}</div></div>`).join("")}
+  </section>`:""}`;
+}
+function groupPractice(A){const pick=i=>A.practice.map(a=>(A.practice.length>1?a+": ":"")+PRACTICE[a][i]).join(" ");
+  return[["Fixed","Closed, repetitive practice of one skill.",pick(0)],["Dynamic","The feed changes and players read and decide.",pick(1)],["Scenario-based","Game-like practice with pressure and consequences.",pick(2)]]}
+function groupOutline(){const ids=order.filter(id=>gsel.has(id)),A=groupAnalysis(ids),nm=id=>(players[id].name||"Unnamed").trim();
+  const L=["Group session plan","Players: "+ids.map(nm).join(", "),""];
+  if(A.welfare.length){L.push("Check before the session:");A.welfare.forEach(([id,p])=>L.push("- "+nm(id)+(isInjured(p)?": "+p.profile.injuryStatus:"")+(safety(p).level==="bad"?": bowling action "+safety(p).label:"")+(isJunior(p)&&!p.consent.given?": no consent recorded":"")+(String(p.profile.medical||"").trim()?": medical note on file":"")));L.push("")}
+  const w=A.skills.filter(s=>s.weak.length);if(w.length){L.push("Common areas to develop:");w.slice(0,6).forEach(s=>L.push("- "+s.label+" ("+s.area+"): "+s.weak.length+" of "+ids.length+" rate 4 or below, group average "+s.avg.toFixed(1)));L.push("")}
+  const a=A.areas.filter(x=>x.avg!=null).slice(0,3);if(a.length){L.push("Weakest skill areas: "+a.map(x=>x.name+" "+x.avg.toFixed(1)).join(", "));L.push("")}
+  if(A.goalAreas.length){L.push("Shared IDP goal areas: "+A.goalAreas.slice(0,4).map(([k,v])=>k+" ("+new Set(v.map(x=>x.id)).size+")").join(", "));L.push("")}
+  if(A.practice.length){L.push("Session objectives:","1. ","2. ","3. ","");groupPractice(A).forEach(([l,,s])=>L.push(l+": "+s))}
+  return L.join("\n")}
+/* ----- wiring ----- */
+const _rm2=renderMain;renderMain=function(){if(!cur&&!view)view="summary";if(view&&!cur){renderView();return}renderNav();_rm2()};
+const _rr2=renderRoster;renderRoster=function(){_rr2();if(!cur&&!view)view="summary";if(view&&!cur){const ae=document.activeElement;if(!(ae&&$("#main").contains(ae)&&ae.tagName==="INPUT"&&ae.type!=="checkbox"))renderView()}};
+const _open2=open;open=function(id){view=null;_open2(id)};
+document.addEventListener("click",async e=>{
+  const v=e.target.closest("[data-view]");if(v){setView(v.dataset.view);if(window.innerWidth<860)$("#main").scrollIntoView({behavior:"smooth",block:"start"});return}
+  const g=e.target.closest("[data-goplayer]");if(g){open(g.dataset.goplayer);return}
+  const b=e.target.closest("[data-gp]");if(!b||view!=="group")return;const a=b.dataset.gp;gMsg="";
+  if(a==="clear")gsel.clear();
+  else if(a==="all")order.filter(id=>players[id].squad===b.dataset.sq).forEach(id=>gsel.add(id));
+  else if(a==="none")order.filter(id=>players[id].squad===b.dataset.sq).forEach(id=>gsel.delete(id));
+  else if(a==="copy"){try{await navigator.clipboard.writeText(groupOutline());gMsg="Copied"}catch(_){gMsg="Couldn't copy on this device"}}
+  renderView();
+});
+document.addEventListener("change",e=>{const id=e.target.dataset&&e.target.dataset.gpick;if(!id||view!=="group")return;if(e.target.checked)gsel.add(id);else gsel.delete(id);gMsg="";renderView()});
+// Ladies squad: fill in gender as female if it hasn't been recorded.
+document.addEventListener("change",e=>{if(!local||!e.target.dataset||e.target.dataset.k!=="squad"||local.squad!=="Ladies"||local.profile.gender)return;local.profile.gender="Female";scheduleSave();if(tab==="profile")renderPanel()});
 window.addEventListener("load",init);
 })();
 </script>
