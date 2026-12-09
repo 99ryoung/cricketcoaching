@@ -82,6 +82,28 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=d=>{if(!d)return"";const x=new Date(d+"T12:00:00");return isNaN(x)?d:x.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})};
 const COLORS=["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)","var(--s6)","var(--s7)","var(--s8)"];let on=null;
 let R=null,mode="overview",editing=false,draft=null,saving=false,msg="";
+/* ---------- rate my skills: straight after a player completes their profile ---------- */
+let rate=null; // {step, roles:{bat,bowl,wk}, ratings:{}, sending, err}
+const rkey=()=>"rated-"+(authMode?"pid:"+pid:code);
+const hasRated=()=>R.series.some(s=>(s.by||(/^You/.test(s.name)?"self":""))==="self")||(()=>{try{return !!localStorage.getItem(rkey())}catch(_){return false}})();
+function guessRoles(P){const ro=P.role||"";return{bat:/Batter|Batting/.test(ro)||!!(P.batHand||P.batPosition),bowl:(!!P.bowlArm&&P.bowlArm!=="Doesn't bowl")||/Bowl/.test(ro),wk:P.keeper==="Yes"||/Wicket-keeper/.test(ro)}}
+const rateProfile=()=>applyRoles(Object.assign({},R.profile),rate.roles);
+const rateAreas=()=>areasFor({profile:rateProfile()}).filter(a=>rate.roles.bat||(a.key!=="bat"&&a.key!=="shots"));
+const rateSteps=()=>["roles",...rateAreas().map(a=>"rate:"+a.key),"send"];
+function startRate(){rate={step:0,roles:guessRoles(R.profile||{}),ratings:{},sending:false,err:""};render();window.scrollTo(0,0)}
+function rateView(){const st=rateSteps();if(rate.step>=st.length)rate.step=st.length-1;const s=st[rate.step];let h="";
+  if(s==="roles")h=`<h2>Now rate your skills</h2><p class="lead">Thanks for filling in your profile. This last part helps your coach see where you are now.</p><h3 style="margin:6px 0 0">What do you do in the team?</h3><p class="lead">Tick everything you do. You'll only be asked about the skills you tick.</p><div class="checks">${[["bat","Batting"],["bowl","Bowling"],["wk","Wicket-keeping"]].map(([k,l])=>`<label class="check" for="rr-${k}"><input type="checkbox" id="rr-${k}" data-rrole="${k}" ${rate.roles[k]?"checked":""}><span>${l}</span></label>`).join("")}</div><p class="note">Everyone is asked about fielding, fitness and match awareness.</p>`;
+  else if(s.startsWith("rate:")){const area=rateAreas().find(x=>x.key===s.slice(5));h=`<h2>Rate yourself: ${esc(area.name)}</h2><p class="lead">0 means you find it very hard and 10 means it's a real strength. Be honest. Skip anything you haven't tried.</p><div class="rates">${area.items.map(([k,l])=>`<div class="rate"><div class="rl">${esc(l)}</div><div class="scale" role="group" aria-label="${esc(l)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-rv="${n}" data-rk="${k}" aria-pressed="${rate.ratings[k]===n}">${n}</button>`).join("")}</div></div>`).join("")}</div>`}
+  else h=`<h2>Ready to send?</h2><p class="lead">Your ratings go to your coach. Use Back if you want to change anything.</p>`;
+  return `<div class="prog"><div style="width:${Math.round(rate.step/(st.length-1)*100)}%"></div></div><div class="stepn">Step ${rate.step+1} of ${st.length}</div>${h}${rate.err?`<div class="alert">${esc(rate.err)}</div>`:""}
+   <div class="nav">${rate.step>0?`<button class="btn" type="button" data-rg="back">Back</button>`:`<button class="btn" type="button" data-rg="skip">Skip for now</button>`}<button class="btn primary" type="button" data-rg="${s==="send"?"send":"next"}" ${rate.sending?"disabled":""}>${s==="send"?(rate.sending?"Sending…":"Send to my coach"):"Next"}</button></div>`}
+async function sendRate(){rate.sending=true;rate.err="";render();
+  const keep=new Set(rateAreas().flatMap(a=>a.items.map(i=>i[0])));const prof=rateProfile();if(!rate.roles.bat){prof.batHand="";prof.batPosition=""}
+  const pl={profile:Object.fromEntries(["bowlArm","bowlType","keeper","role"].map(k=>[k,prof[k]??""])),ratings:Object.fromEntries(Object.entries(rate.ratings).filter(([k])=>keep.has(k)))};
+  const{data,error}=authMode?await sb.rpc("submit_my_ratings",{pid,payload:pl}):await sb.rpc("submit_ratings",{code,payload:pl});rate.sending=false;
+  if(error||data!==true){rate.err="Your ratings didn't send. Check your signal and try again."+(error&&/function|schema/i.test(error.message||"")?" (Your coach may need to update the app's database.)":"");render();return}
+  try{localStorage.setItem(rkey(),new Date().toISOString())}catch(_){}
+  Object.assign(R.profile,Object.fromEntries(Object.entries(pl.profile).filter(([,v])=>v!=="")));rate=null;msg="Thanks! Your ratings have gone to your coach.";render();window.scrollTo(0,0)}
 const PROFILE_Q=[["batHand","How do you bat?",{select:["Right-handed","Left-handed"]}],["batPosition","Where do you like to bat?",{select:["Opener","Top order (3-4)","Middle order (5-6)","Lower order (7+)","No preference"]}],["bowlArm","Which arm do you bowl with?",{select:["Right-arm","Left-arm","Doesn't bowl"]}],["bowlType","What type of bowler are you?",{select:BOWL_TYPES}],["keeper","Do you keep wicket?",{select:["Yes","No"]}],["role","What's your main role?",{select:["Batter","Bowler","Batting all-rounder","Bowling all-rounder","Wicket-keeper batter","Wicket-keeper"]}],["seasons","How many seasons have you played?",{type:"number"}],["clubs","Clubs, schools or squads you've played for",{}],["highestLevel","Highest level you've played",{}],["otherSports","Other sports you play",{area:1}],["ambitionSeason","What do you want to achieve this season?",{area:1}],["ambitionLong","Where would you like your cricket to be in two or three years?",{area:1}],["enjoy","What do you enjoy most when you play?",{area:1}],["improve","What's the one thing you most want to get better at?",{area:1}],["learn","How do you learn best?",{area:1}]];
 const FMTS=[["hard","Hardball"],["soft","Softball"],["t20","T20"],["sat","Saturday League"],["sun","Sunday"],["twoday","2-day"],["county","County age group"]];
 const SHORT={batHand:"Bats",batPosition:"Batting position",bowlArm:"Bowls",bowlType:"Bowler type",keeper:"Keeps wicket",role:"Main role",seasons:"Seasons played",clubs:"Clubs and squads",highestLevel:"Highest level",otherSports:"Other sports",ambitionSeason:"This season",ambitionLong:"In 2 to 3 years",enjoy:"Enjoys most",improve:"Most wants to improve",learn:"Learns best by"};
@@ -98,7 +120,7 @@ function profileCard(){const P=R.profile||{};
     <div class="nav"><button class="btn" type="button" data-pa="cancel">Cancel</button><button class="btn primary" type="button" data-pa="save" ${saving?"disabled":""}>${saving?"Saving…":"Save changes"}</button></div></section>`}
   const fm=FMTS.filter(([k])=>(P.fmt||{})[k]).map(x=>x[1]).join(", ");
   const rows=Object.keys(SHORT).filter(k=>P[k]!==""&&P[k]!=null&&!(k==="bowlType"&&P.bowlArm==="Doesn't bowl")).map(k=>`<dt>${esc(SHORT[k])}</dt><dd>${esc(P[k])}</dd>`).join("")+(fm?`<dt>Formats</dt><dd>${esc(fm)}</dd>`:"");
-  return `<section class="card" id="prof"><div class="nav" style="margin:0;align-items:center"><h3>My profile</h3><button class="btn" type="button" data-pa="edit" style="padding:8px 14px">Edit</button></div>${msg?`<div class="good">${esc(msg)}</div>`:""}${rows?`<dl class="kv">${rows}</dl>`:`<p class="note" style="margin:0">Nothing here yet. Tap Edit to tell your coach about your cricket.</p>`}</section>`}
+  return `<section class="card" id="prof"><div class="nav" style="margin:0;align-items:center"><h3>My profile</h3><button class="btn" type="button" data-pa="edit" style="padding:8px 14px">Edit</button></div>${msg?`<div class="good">${esc(msg)}</div>`:""}${rows?`<dl class="kv">${rows}</dl>`:`<p class="note" style="margin:0">Nothing here yet. Tap Edit to tell your coach about your cricket.</p>`}${rows?`<div><button class="btn" type="button" data-pa="rate" style="padding:8px 14px">Rate my skills</button></div>`:""}</section>`}
 function sessionsCard(){const S=(R.sessions||[]).slice().sort((a,b)=>(a.date||"9").localeCompare(b.date||"9"));if(!S.length)return`<section class="card"><h3>My training sessions</h3><p class="note" style="margin:0">Your coach hasn't planned any sessions for you yet.</p></section>`;
   const td=new Date().toISOString().slice(0,10);const up=S.filter(x=>!x.date||x.date>=td),past=S.filter(x=>x.date&&x.date<td).reverse();
   const body=x=>`${x.goals.length?`<div><span class="pill">Works on goal${x.goals.length>1?"s":""} ${x.goals.join(", ")}</span></div>`:""}${x.focus?`<div>${esc(x.focus)}</div>`:""}${x.objs.length?`<div><b>By the end you should be able to:</b><ul class="acts">${x.objs.map(o=>`<li><span class="tick">•</span><span>${esc(o)}</span></li>`).join("")}</ul></div>`:""}${[["fixed","Fixed practice"],["dynamic","Dynamic practice"],["scenario","Scenario practice"]].filter(([k])=>x[k]).map(([k,l])=>`<div><b>${l}:</b> ${esc(x[k])}</div>`).join("")}${x.equipment?`<div class="note">Equipment: ${esc(x.equipment)}</div>`:""}`;
@@ -140,6 +162,7 @@ function render(){
   if(authMode&&!user||authMode&&auth.recovery){app.innerHTML=authCard();return}
   if(authMode&&!R){app.innerHTML=whoBar()+(auth.coach?`<section class="card"><h3>You're signed in as a coach</h3><p style="margin:0">Players see their plans here. <a href="index.html">Open the coach dashboard</a>.</p></section>`:`<section class="card"><h3>Nothing to show yet</h3><p style="margin:0">Your account works, but your coach hasn't linked it to a player yet (or has removed access). Ask your coach to check the email they added.</p></section>`);return}
   if(!R){app.innerHTML=`<h2>This link isn't working</h2><p class="lead">Ask your coach to send you a new link.</p>`;return}
+  if(rate){app.innerHTML=rateView();return}
   const tabs=[["overview","Overview"],...R.areas.map(a=>[a.key,a.name])];
   let h=whoBar()+(plans.length>1?`<div class="tabs">${plans.map(p=>`<button type="button" data-pid="${esc(p.id)}" aria-pressed="${p.id===pid}">${esc((p.report&&p.report.first)||"Player")}</button>`).join("")}</div>`:"")+`<div><h2>${esc(R.first?R.first+"'s":"My")} development plan</h2><p class="lead">${esc([R.squad,R.ageGroup].filter(Boolean).join(" · "))}${R.updated?" · updated "+esc(fmt(R.updated)):""}</p></div>`;
   if(R.note)h+=`<section class="card"><h3>From your coach</h3><p style="margin:0;white-space:pre-wrap">${esc(R.note)}</p></section>`;
@@ -154,14 +177,19 @@ function render(){
 app.addEventListener("click",async e=>{const b=e.target.closest("[data-m]");if(b){mode=b.dataset.m;render();return}
   const lg=e.target.closest("[data-s]");if(lg){const i=+lg.dataset.s;if(on.has(i))on.delete(i);else on.add(i);render();return}
   const p=e.target.closest("[data-pa]");if(!p)return;const act=p.dataset.pa;msg="";
+  if(act==="rate"){startRate();return}
   if(act==="edit"){draft={profile:JSON.parse(JSON.stringify(R.profile||{})),health:""};draft.profile.fmt=draft.profile.fmt||{};editing=true;render();document.getElementById("prof").scrollIntoView({block:"start"})}
   else if(act==="cancel"){editing=false;render();document.getElementById("prof").scrollIntoView({block:"start"})}
   else if(act==="save"){saving=true;render();
     const pl={kind:"profile",profile:draft.profile,health:draft.health||""};const{data,error}=authMode?await sb.rpc("update_my_profile",{pid,payload:pl}):await sb.rpc("update_profile",{code,payload:pl});saving=false;
     if(error||data!==true){msg="That didn't save. Check your signal and try again.";render();return}
-    R.profile=draft.profile;editing=false;msg="Saved. Your coach can see your changes.";render();document.getElementById("prof").scrollIntoView({block:"start"})}});
+    R.profile=draft.profile;editing=false;msg="Saved. Your coach can see your changes.";if(!hasRated()){startRate();return}render();document.getElementById("prof").scrollIntoView({block:"start"})}});
+app.addEventListener("click",e=>{if(!rate)return;const b=e.target.closest("[data-rk]");if(b){const k=b.dataset.rk,v=+b.dataset.rv;if(rate.ratings[k]===v)delete rate.ratings[k];else rate.ratings[k]=v;b.parentElement.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",+x.dataset.rv===rate.ratings[k]));return}
+  const g=e.target.closest("[data-rg]");if(!g)return;const a=g.dataset.rg;rate.err="";
+  if(a==="skip"){rate=null;render();return}if(a==="back")rate.step=Math.max(0,rate.step-1);else if(a==="next")rate.step++;else if(a==="send"){sendRate();return}render();window.scrollTo(0,0)});
+app.addEventListener("change",e=>{const k=e.target.dataset&&e.target.dataset.rrole;if(!k||!rate)return;rate.roles[k]=e.target.checked;render()});
 app.addEventListener("input",e=>{if(!draft)return;const t=e.target;if(t.dataset.pk){draft.profile[t.dataset.pk]=t.value;if(t.dataset.pk==="bowlArm")render()}else if(t.dataset.fmt){draft.profile.fmt[t.dataset.fmt]=t.checked}else if(t.dataset.health)draft.health=t.value});
-function useReport(rep){R=rep;mode="overview";editing=false;msg="";
+function useReport(rep){R=rep;mode="overview";editing=false;msg="";rate=null;
   if(R){R.series=R.series||[];R.areas=R.areas||[];R.axes=R.axes||[];R.goals=R.goals||[];{const last=by=>{let k=-1;R.series.forEach((s,i)=>{if((s.by||(/^Coach/.test(s.name)?"coach":"self"))===by)k=i});return k};on=new Set([last("self"),last("coach")].filter(i=>i>=0));if(!on.size&&R.series.length)on.add(R.series.length-1)}R.sessions=R.sessions||[];R.profile=R.profile||{};R.strengths=R.strengths||[];R.work=R.work||[]}}
 async function loadPlans(){const{data,error}=await sb.rpc("my_plans");if(error){console.warn(error);plans=[]}else plans=data||[];
   if(!plans.length){const c=await sb.rpc("is_coach");auth.coach=!c.error&&c.data===true}
