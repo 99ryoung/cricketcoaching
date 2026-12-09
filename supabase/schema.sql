@@ -264,3 +264,49 @@ end;
 $$;
 revoke all on function public.update_my_profile(text, jsonb) from public;
 grant execute on function public.update_my_profile(text, jsonb) to authenticated;
+
+-- =====================================================================
+-- Self-ratings from the player page (2026-12). After a player saves their
+-- profile they go straight on to tick their skills and rate themselves.
+-- The answers land in responses (kind "ratings") for the coach to add,
+-- the same way as the questionnaire link. Safe to run more than once.
+-- =====================================================================
+create or replace function public.submit_my_ratings(pid text, payload jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.player_logins where player_id = pid and email = lower(auth.jwt()->>'email')) then
+    return false;
+  end if;
+  if (select count(*) from public.responses where invite_code = 'pid:' || pid and submitted_at > now() - interval '1 day') >= 20 then
+    return false;
+  end if;
+  if pg_column_size(payload) > 30000 then
+    return false;
+  end if;
+  insert into public.responses (invite_code, data)
+  values ('pid:' || pid, jsonb_build_object('kind', 'ratings', 'source', 'Player page', 'profile', coalesce(payload->'profile', '{}'::jsonb), 'ratings', coalesce(payload->'ratings', '{}'::jsonb)));
+  return true;
+end;
+$$;
+revoke all on function public.submit_my_ratings(text, jsonb) from public;
+grant execute on function public.submit_my_ratings(text, jsonb) to authenticated;
+
+create or replace function public.submit_ratings(code text, payload jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if length(code) < 10 or not exists (select 1 from public.players where report_code = code) then
+    return false;
+  end if;
+  if (select count(*) from public.responses where invite_code = code and submitted_at > now() - interval '1 day') >= 20 then
+    return false;
+  end if;
+  if pg_column_size(payload) > 30000 then
+    return false;
+  end if;
+  insert into public.responses (invite_code, data)
+  values (code, jsonb_build_object('kind', 'ratings', 'source', 'Player page', 'profile', coalesce(payload->'profile', '{}'::jsonb), 'ratings', coalesce(payload->'ratings', '{}'::jsonb)));
+  return true;
+end;
+$$;
+revoke all on function public.submit_ratings(text, jsonb) from public;
+grant execute on function public.submit_ratings(text, jsonb) to anon, authenticated;
