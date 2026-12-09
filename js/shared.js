@@ -16,7 +16,11 @@ const DELIVERIES={
  leg:{name:"Leg-spin deliveries",items:[["dl_ls_stock","Stock ball"],["dl_ls_top","Top spinner"],["dl_ls_flipper","Flipper"],["dl_ls_googly","Googly"],["dl_ls_slider","Slider"],["dl_ls_quick","Quicker ball"]]}
 };
 const BOWL_TYPES=["Seam (fast)","Seam (fast-medium)","Seam (medium)","Off-spin","Left-arm orthodox (finger spin)","Leg-spin","Left-arm wrist spin"];
-const isKeeper=p=>p.profile.keeper==="Yes"||p.profile.role==="Wicket-keeper batter";
+const isKeeper=p=>p.profile.keeper==="Yes"||p.profile.role==="Wicket-keeper batter"||p.profile.role==="Wicket-keeper";
+// Which skills the player says they do: batting, bowling, wicket-keeping. Any combination.
+function roleOptions(r){const o=[];if(r.bat)o.push("Batter");if(r.bowl)o.push("Bowler");if(r.bat&&r.bowl)o.push("Batting all-rounder","Bowling all-rounder");if(r.wk)o.push(r.bat?"Wicket-keeper batter":"Wicket-keeper");return o}
+// Fill in the profile to match the skills ticked, so skipped sections stay hidden everywhere.
+function applyRoles(P,r){if(!r.bowl){P.bowlArm="Doesn't bowl";P.bowlType=""}else if(P.bowlArm==="Doesn't bowl")P.bowlArm="";P.keeper=r.wk?"Yes":"No";const o=roleOptions(r);if(o.length===1)P.role=o[0];else if(!o.includes(P.role))P.role="";return P}
 function bowlArea(p,a){const f=bowlFamily(p);const lab={bowl_pace:f==="seam"?"Swing":f?"Drift":"Swing or drift"};if(f==="seam")lab.bowl_new="New ball and seam movement";return Object.assign({},a,{items:a.items.map(([k,l])=>[k,lab[k]||l])})}
 const areasFor=(p,overview)=>{const L=SKILLS.filter(a=>(a.key!=="wk"||isKeeper(p))&&(a.key!=="bowl"||p.profile.bowlArm!=="Doesn't bowl")&&(!overview||!a.detailOnly)).map(a=>a.key==="bowl"?bowlArea(p,a):a);const d=!overview&&deliveryArea(p);if(d)L.splice(L.findIndex(a=>a.key==="bowl")+1,0,d);return L};
 function bowlFamily(p){const t=p.profile.bowlType||"";if(p.profile.bowlArm==="Doesn't bowl"||!t)return null;if(t.startsWith("Seam"))return"seam";if(t==="Off-spin"||t.startsWith("Left-arm orthodox"))return"off";if(t==="Leg-spin"||t==="Left-arm wrist spin")return"leg";return null}
