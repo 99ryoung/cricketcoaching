@@ -58,35 +58,47 @@ const sb=cfg.supabaseUrl&&!/YOUR-PROJECT/.test(cfg.supabaseUrl)?window.supabase.
 const app=document.getElementById("app");
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const KEY="q-draft-"+code;
-let ans={name:"",squad:"",ageGroup:"",consent:{},profile:{fmt:{}},ratings:{}},step=0,invite=null,blocked="",sending=false;
-try{const d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.ans){ans=d.ans;step=d.step||0}}catch(e){}
+let ans={name:"",squad:"",ageGroup:"",consent:{},roles:{},profile:{fmt:{}},ratings:{}},step=0,invite=null,blocked="",sending=false;
+try{const d=JSON.parse(localStorage.getItem(KEY)||"null");if(d&&d.ans){ans=d.ans;step=d.step||0;if(!ans.roles){ans.roles={};step=0}}}catch(e){}
 const saveDraft=()=>{try{localStorage.setItem(KEY,JSON.stringify({ans,step}))}catch(e){}};
 const get=(o,p)=>p.split(".").reduce((a,k)=>a==null?a:a[k],o);
 function set(o,p,v){const k=p.split(".");let a=o;for(let i=0;i<k.length-1;i++){if(a[k[i]]==null)a[k[i]]={};a=a[k[i]]}a[k[k.length-1]]=v}
-const asP=()=>({ageGroup:ans.ageGroup,profile:ans.profile});
+// Roles the player ticked (batting, bowling, wicket-keeping). Questions for a role they didn't tick are skipped.
+const R=()=>ans.roles||(ans.roles={});
+function roleOpts(){const r=R(),o=[];if(r.bat)o.push("Batter");if(r.bowl)o.push("Bowler");if(r.bat&&r.bowl)o.push("Batting all-rounder","Bowling all-rounder");if(r.wk)o.push("Wicket-keeper batter");return o}
+// The profile as the coach will receive it: skipped roles are filled in so the dashboard hides those sections too.
+function outProfile(){const r=R(),pr=Object.assign({},ans.profile);
+  if(!r.bat){pr.batHand="";pr.batPosition=""}
+  if(!r.bowl){pr.bowlArm="Doesn't bowl";pr.bowlType=""}else if(pr.bowlArm==="Doesn't bowl")pr.bowlArm="";
+  pr.keeper=r.wk?"Yes":"No";
+  const o=roleOpts();if(o.length===1)pr.role=o[0];else if(!o.includes(pr.role))pr.role="";
+  return pr}
+const asP=()=>({ageGroup:ans.ageGroup,profile:outProfile()});
+const myAreas=()=>areasFor(asP()).filter(a=>R().bat||(a.key!=="bat"&&a.key!=="shots"));
 function inp(path,label,o={}){const v=get(ans,path)??"",id="f-"+path.replace(/\./g,"-");
   if(o.area)return `<label class="f" for="${id}">${esc(label)}<textarea id="${id}" data-k="${path}" placeholder="${esc(o.ph||"")}">${esc(v)}</textarea></label>`;
   if(o.select)return `<label class="f" for="${id}">${esc(label)}<select id="${id}" data-k="${path}"><option value="">Choose…</option>${o.select.map(x=>`<option ${x===v?"selected":""}>${esc(x)}</option>`).join("")}</select></label>`;
   return `<label class="f" for="${id}">${esc(label)}<input id="${id}" type="${o.type||"text"}" data-k="${path}" value="${esc(v)}" placeholder="${esc(o.ph||"")}" ${o.type==="number"?'inputmode="numeric" min="0"':""}></label>`}
 function chk(path,label){const id="f-"+path.replace(/\./g,"-");return `<label class="check" for="${id}"><input type="checkbox" id="${id}" data-k="${path}" ${get(ans,path)?"checked":""}><span>${esc(label)}</span></label>`}
-function steps(){const p=asP(),st=["about"];if(isJunior(p))st.push("consent");st.push("health","cricket","wants");areasFor(p).forEach(a=>st.push("rate:"+a.key));st.push("send");return st}
+function steps(){const p=asP(),st=["about"];if(isJunior(p))st.push("consent");st.push("roles","health","cricket","wants");myAreas().forEach(a=>st.push("rate:"+a.key));st.push("send");return st}
 function render(){
   if(!invite){app.innerHTML=`<h2>This link isn't working</h2><p class="lead">Ask your coach to send you a new questionnaire link.</p>${window.__why?`<p class="note" style="font-size:12px;opacity:.7">${String(window.__why).replace(/[<>&]/g,"")}</p>`:""}`;return}
   if(step==="sent"){app.innerHTML=`<h2>Thank you${ans.name?", "+esc(ans.name.split(" ")[0]):""}!</h2><p class="lead">Your answers have gone to your coach. You can close this page.</p>`;return}
   const st=steps();if(step>=st.length)step=st.length-1;const s=st[step],p=asP();let h="";
   if(s==="about")h=`<h2>Hello${invite.first?" "+esc(invite.first):""}!</h2><p class="lead">This helps your coach plan your cricket around you. There are no wrong answers. It takes about 10 minutes.</p><div class="q">${inp("name","Your name",{ph:"First name and first letter of your surname"})}${inp("squad","Which squad do you play in?",{select:SQUADS})}${inp("ageGroup","Your age group",{select:AGE_GROUPS})}</div>`;
   else if(s==="consent")h=`<h2>For your parent or guardian</h2><p class="lead">Please hand the phone to your parent or guardian for this part.</p><div class="q">${inp("consent.guardianName","Parent or guardian name")}${chk("consent.given","I agree to my child having a development plan, skills assessments and coaching records kept by their coach")}${chk("consent.photoVideo","I agree to photos and video for coaching use only")}${chk("consent.medicalShare","I'm happy for the medical information in the next step to be shared with the coach")}</div><p class="note">Answers go only to your child's coach. <a href="privacy.html" target="_blank" rel="noopener">How we use this information</a>.</p>`;
+  else if(s==="roles")h=`<h2>What do you do in the team?</h2><p class="lead">Tick everything you do. You'll only be asked about the skills you tick.</p><div class="q"><div class="checks">${chk("roles.bat","Batting")}${chk("roles.bowl","Bowling")}${chk("roles.wk","Wicket-keeping")}</div></div><p class="note">Everyone is asked about fielding, fitness and match awareness.</p>`;
   else if(s==="health")h=`<h2>Health and other sports</h2><div class="q">${inp("profile.injuries","Any injuries now, or in the last two years? Is anything still sore?",{area:1})}${inp("profile.medical","Any medical conditions your coach should know about? Only share what you're happy to.",{area:1,ph:"e.g. asthma, allergies"})}${inp("profile.otherSports","What other sports do you play or have you played?",{area:1})}</div>`;
-  else if(s==="cricket")h=`<h2>Your cricket</h2><div class="q">${inp("profile.batHand","How do you bat?",{select:["Right-handed","Left-handed"]})}${inp("profile.batPosition","Where do you like to bat?",{select:["Opener","Top order (3-4)","Middle order (5-6)","Lower order (7+)","No preference"]})}${inp("profile.bowlArm","Which arm do you bowl with?",{select:["Right-arm","Left-arm","Doesn't bowl"]})}${ans.profile.bowlArm==="Doesn't bowl"?"":inp("profile.bowlType","What type of bowler are you?",{select:BOWL_TYPES})}${inp("profile.keeper","Do you keep wicket?",{select:["Yes","No"]})}${inp("profile.role","What's your main role?",{select:["Batter","Bowler","Batting all-rounder","Bowling all-rounder","Wicket-keeper batter"]})}${inp("profile.seasons","How many seasons have you played?",{type:"number"})}${inp("profile.clubs","Clubs, schools or squads you've played for")}${inp("profile.highestLevel","Highest level you've played")}<div class="f">Which formats have you played?<div class="checks">${[["hard","Hardball"],["soft","Softball"],["t20","T20"],["sat","Saturday League"],["sun","Sunday"],["twoday","2-day"],["county","County age group"]].map(([k,l])=>chk("profile.fmt."+k,l)).join("")}</div></div></div>`;
+  else if(s==="cricket"){const r=R(),ro=roleOpts();h=`<h2>Your cricket</h2><div class="q">${r.bat?inp("profile.batHand","How do you bat?",{select:["Right-handed","Left-handed"]})+inp("profile.batPosition","Where do you like to bat?",{select:["Opener","Top order (3-4)","Middle order (5-6)","Lower order (7+)","No preference"]}):""}${r.bowl?inp("profile.bowlArm","Which arm do you bowl with?",{select:["Right-arm","Left-arm"]})+inp("profile.bowlType","What type of bowler are you?",{select:BOWL_TYPES}):""}${ro.length>1?inp("profile.role","What's your main role?",{select:ro}):""}${inp("profile.seasons","How many seasons have you played?",{type:"number"})}${inp("profile.clubs","Clubs, schools or squads you've played for")}${inp("profile.highestLevel","Highest level you've played")}<div class="f">Which formats have you played?<div class="checks">${[["hard","Hardball"],["soft","Softball"],["t20","T20"],["sat","Saturday League"],["sun","Sunday"],["twoday","2-day"],["county","County age group"]].map(([k,l])=>chk("profile.fmt."+k,l)).join("")}</div></div></div>`}
   else if(s==="wants")h=`<h2>What you want from cricket</h2><div class="q">${inp("profile.ambitionSeason","What do you want to achieve this season?",{area:1})}${inp("profile.ambitionLong","Where would you like your cricket to be in two or three years?",{area:1})}${inp("profile.enjoy","What do you enjoy most when you play?",{area:1})}${inp("profile.improve","What's the one thing you most want to get better at?",{area:1})}${inp("profile.learn","How do you learn best?",{area:1,ph:"Watching, being told, trying it, video…"})}</div>`;
-  else if(s.startsWith("rate:")){const area=areasFor(p).find(x=>x.key===s.slice(5));h=`<h2>Rate yourself: ${esc(area.name)}</h2><p class="lead">0 means you find it very hard and 10 means it's a real strength. Be honest. Skip anything you haven't tried.</p><div class="rates">${area.items.map(([k,l])=>`<div class="rate"><div class="rl">${esc(l)}</div><div class="scale" role="group" aria-label="${esc(l)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-r="${k}" data-v="${n}" aria-pressed="${ans.ratings[k]===n}">${n}</button>`).join("")}</div></div>`).join("")}</div>`}
+  else if(s.startsWith("rate:")){const area=myAreas().find(x=>x.key===s.slice(5));h=`<h2>Rate yourself: ${esc(area.name)}</h2><p class="lead">0 means you find it very hard and 10 means it's a real strength. Be honest. Skip anything you haven't tried.</p><div class="rates">${area.items.map(([k,l])=>`<div class="rate"><div class="rl">${esc(l)}</div><div class="scale" role="group" aria-label="${esc(l)}">${[0,1,2,3,4,5,6,7,8,9,10].map(n=>`<button type="button" data-r="${k}" data-v="${n}" aria-pressed="${ans.ratings[k]===n}">${n}</button>`).join("")}</div></div>`).join("")}</div>`}
   else h=`<h2>Ready to send?</h2><p class="lead">Your answers go to your coach only. Use Back if you want to change anything.</p>`;
   app.innerHTML=`<div class="prog"><div style="width:${Math.round(step/(st.length-1)*100)}%"></div></div><div class="stepn">Step ${step+1} of ${st.length}</div>${h}${blocked?`<div class="alert">${esc(blocked)}</div>`:""}
    <div class="nav">${step>0?`<button class="btn" type="button" data-go="back">Back</button>`:"<span></span>"}<button class="btn primary" type="button" data-go="${s==="send"?"send":"next"}" ${sending?"disabled":""}>${s==="send"?(sending?"Sending…":"Send to my coach"):"Next"}</button></div>`;
   window.scrollTo(0,0);
 }
-app.addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;set(ans,k,e.target.type==="checkbox"?e.target.checked:e.target.value);saveDraft();if(k==="profile.bowlArm"&&e.type==="input"){}});
-app.addEventListener("change",e=>{const k=e.target.dataset.k;if(!k)return;set(ans,k,e.target.type==="checkbox"?e.target.checked:e.target.value);saveDraft();if(k==="profile.bowlArm")render()});
+app.addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;set(ans,k,e.target.type==="checkbox"?e.target.checked:e.target.value);saveDraft()});
+app.addEventListener("change",e=>{const k=e.target.dataset.k;if(!k)return;set(ans,k,e.target.type==="checkbox"?e.target.checked:e.target.value);saveDraft();if(k.startsWith("roles."))render()});
 app.addEventListener("click",async e=>{const r=e.target.closest("[data-r]");if(r){const k=r.dataset.r,v=+r.dataset.v;if(ans.ratings[k]===v)delete ans.ratings[k];else ans.ratings[k]=v;r.parentElement.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.v===ans.ratings[k]));saveDraft();return}
   const g=e.target.closest("[data-go]");if(!g)return;const st=steps();blocked="";
   if(g.dataset.go==="back"){step=Math.max(0,step-1)}
@@ -95,8 +107,8 @@ app.addEventListener("click",async e=>{const r=e.target.closest("[data-r]");if(r
     if(st[step]==="consent"&&!ans.consent.given){blocked="A parent or guardian needs to tick the first box before you carry on.";render();return}
     step++}
   else if(g.dataset.go==="send"){sending=true;render();
-    const payload=Object.assign({},ans,{sentAt:new Date().toISOString()});
-    const keep=new Set(areasFor(asP()).flatMap(a=>a.items.map(i=>i[0])));payload.ratings=Object.fromEntries(Object.entries(ans.ratings).filter(([k])=>keep.has(k)));
+    const payload=Object.assign({},ans,{profile:outProfile(),sentAt:new Date().toISOString()});
+    const keep=new Set(myAreas().flatMap(a=>a.items.map(i=>i[0])));payload.ratings=Object.fromEntries(Object.entries(ans.ratings).filter(([k])=>keep.has(k)));
     const {data,error}=await sb.rpc("submit_questionnaire",{code,payload});sending=false;
     if(error||data!==true){blocked="Your answers didn't send. Check your signal and try again. If it keeps failing, ask your coach for a new link.";render();return}
     try{localStorage.removeItem(KEY)}catch(_){}step="sent"}
