@@ -310,3 +310,36 @@ end;
 $$;
 revoke all on function public.submit_ratings(text, jsonb) from public;
 grant execute on function public.submit_ratings(text, jsonb) to anon, authenticated;
+
+-- =====================================================================
+-- Photos and videos on a player's file (2026-12). Safe to run more than once.
+-- A private bucket: files have no public address. Each player has a folder named
+-- after their id, and only the coach who owns that player can add, see or delete
+-- what's in it. Player logins and share links get no access.
+-- 52428800 bytes = 50 MB, the most the Supabase free plan allows per file.
+-- =====================================================================
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('player-media', 'player-media', false, 52428800,
+        array['image/jpeg', 'video/mp4', 'video/quicktime', 'video/webm', 'video/3gpp'])
+on conflict (id) do update set public = false,
+  file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+create or replace function public.owns_player(pid text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_coach() and exists (select 1 from public.players where id = pid and coach_id = auth.uid());
+$$;
+revoke all on function public.owns_player(text) from public, anon;
+grant execute on function public.owns_player(text) to authenticated;
+
+drop policy if exists "coach sees player media" on storage.objects;
+create policy "coach sees player media" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'player-media' and public.owns_player((storage.foldername(name))[1]));
+drop policy if exists "coach adds player media" on storage.objects;
+create policy "coach adds player media" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'player-media' and public.owns_player((storage.foldername(name))[1]));
+drop policy if exists "coach deletes player media" on storage.objects;
+create policy "coach deletes player media" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'player-media' and public.owns_player((storage.foldername(name))[1]));

@@ -137,6 +137,22 @@ td.n,th.n{text-align:right}
 .pips{display:flex;gap:3px}
 .pips button{width:30px;height:28px;border:1px solid var(--line);background:var(--bg);border-radius:5px;cursor:pointer;font-weight:700;font-size:13px}
 .pips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+/* photos and videos */
+.media-add{position:relative;overflow:hidden}
+.media-add input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
+.media-add:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.media-item{margin:0;border:1px solid var(--line);border-radius:var(--r);padding:10px;display:grid;gap:8px;align-content:start;background:var(--bg);min-width:0}
+.media-view button{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
+.media-view img,.media-view video{display:block;width:100%;height:240px;object-fit:contain;background:#000;border-radius:6px}
+.media-view .media-err{margin:6px 0 0}
+.media-item input,.media-item select,.media-item textarea{background:var(--surface)}
+.media-job{display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,200px) 70px;gap:10px;align-items:center;font-size:14px}
+.media-job span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-job progress{width:100%;accent-color:var(--accent)}
+.media-dialog{border:0;border-radius:var(--r);padding:12px;background:var(--surface);color:var(--fg);max-width:96vw;max-height:96vh}
+.media-dialog::backdrop{background:rgba(0,0,0,.75)}
+.media-dialog img{display:block;max-width:100%;max-height:82vh;margin:0 auto 10px}
 /* goals */
 .goal{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px;background:var(--bg)}
 .goal-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -199,6 +215,7 @@ body.pm-on{overflow:hidden}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="js/config.js"></script>
 <script src="js/backend.js" defer></script>
+<script src="js/media.js"></script>
 </head>
 <body>
 <div id="login" hidden><form id="loginForm"><h1>Coach sign-in</h1><p class="note" style="margin:0">Sign in with your coach email and password. No password yet? Leave it blank and we'll email you a sign-in link, then use <b>Set password</b> at the top once you're in.</p><label class="f" for="loginEmail">Email<input type="email" id="loginEmail" autocomplete="email" required></label><label class="f" for="loginPw">Password<input type="password" id="loginPw" autocomplete="current-password"></label><button class="btn primary" type="submit">Sign in</button><p class="note" id="loginMsg" style="margin:0"></p><p class="note" style="margin:0">Players and parents: sign in at <a href="player">the player page</a>.</p></form></div>
@@ -304,8 +321,8 @@ function blank(squad){return{name:"",squad:squad||"Seniors",ageGroup:"Adult",cre
  consent:{guardianName:"",given:false,date:"",photoVideo:false,medicalShare:false},
  profile:{injuries:"",medical:"",otherSports:"",seasons:"",clubs:"",highestLevel:"",formats:"",role:"",keeper:"",batHand:"",bowlArm:"",bowlType:"",batPosition:"",ambitionSeason:"",ambitionLong:"",enjoy:"",improve:"",learn:"",coachNotes:""},
  assessments:[],bowling:{date:"",actionType:"",counterRot:"",pain:"",checks:{},spell:"",day:"",daysWeek:"",effective:{},video:"",notes:""},
- goals:[],reviews:[],sessions:[],matchData:{seasons:[]},nextReview:""}}
-function norm(p){const b=blank();const o=Object.assign(b,p||{});o.consent=Object.assign(blank().consent,o.consent||{});o.profile=Object.assign(blank().profile,o.profile||{});if(!o.matchData||!Array.isArray(o.matchData.seasons))o.matchData={seasons:[]};o.matchData.seasons.forEach(x=>{if(!x.d)x.d={}});if(!SQUADS.includes(o.squad))o.squad=(o.ageGroup&&o.ageGroup!=="Adult")?"Juniors":"Seniors";if(!o.profile.fmt||typeof o.profile.fmt!=="object")o.profile.fmt={};if(["Fast","Fast-medium","Medium"].includes(o.profile.bowlType))o.profile.bowlType="Seam ("+o.profile.bowlType.toLowerCase()+")";if(o.profile.bowlType==="Left-arm orthodox")o.profile.bowlType="Left-arm orthodox (finger spin)";o.bowling=Object.assign(blank().bowling,o.bowling||{});o.bowling.checks=o.bowling.checks||{};o.bowling.effective=o.bowling.effective||{};["assessments","goals","reviews","sessions"].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.goals.forEach(g=>{if(!Array.isArray(g.actions))g.actions=[]});return o}
+ goals:[],reviews:[],sessions:[],media:[],matchData:{seasons:[]},nextReview:""}}
+function norm(p){const b=blank();const o=Object.assign(b,p||{});o.consent=Object.assign(blank().consent,o.consent||{});o.profile=Object.assign(blank().profile,o.profile||{});if(!o.matchData||!Array.isArray(o.matchData.seasons))o.matchData={seasons:[]};o.matchData.seasons.forEach(x=>{if(!x.d)x.d={}});if(!SQUADS.includes(o.squad))o.squad=(o.ageGroup&&o.ageGroup!=="Adult")?"Juniors":"Seniors";if(!o.profile.fmt||typeof o.profile.fmt!=="object")o.profile.fmt={};if(["Fast","Fast-medium","Medium"].includes(o.profile.bowlType))o.profile.bowlType="Seam ("+o.profile.bowlType.toLowerCase()+")";if(o.profile.bowlType==="Left-arm orthodox")o.profile.bowlType="Left-arm orthodox (finger spin)";o.bowling=Object.assign(blank().bowling,o.bowling||{});o.bowling.checks=o.bowling.checks||{};o.bowling.effective=o.bowling.effective||{};["assessments","goals","reviews","sessions","media"].forEach(k=>{if(!Array.isArray(o[k]))o[k]=[]});o.goals.forEach(g=>{if(!Array.isArray(g.actions))g.actions=[]});return o}
 const isKeeper=p=>p.profile.keeper==="Yes"||p.profile.role==="Wicket-keeper batter"||p.profile.role==="Wicket-keeper";
 // Which skills the player says they do: batting, bowling, wicket-keeping. Any combination.
 function roleOptions(r){const o=[];if(r.bat)o.push("Batter");if(r.bowl)o.push("Bowler");if(r.bat&&r.bowl)o.push("Batting all-rounder","Bowling all-rounder");if(r.wk)o.push(r.bat?"Wicket-keeper batter":"Wicket-keeper");return o}
@@ -319,6 +336,15 @@ function deliveryArea(p){const f=bowlFamily(p);return f?Object.assign({key:"deli
 const isJunior=p=>p.ageGroup&&p.ageGroup!=="Adult";
 function getPath(o,path){return path.split(".").reduce((a,k)=>a==null?a:a[k],o)}
 function setPath(o,path,v){const ks=path.split(".");let a=o;for(let i=0;i<ks.length-1;i++){if(a[ks[i]]==null)a[ks[i]]={};a=a[ks[i]]}a[ks[ks.length-1]]=v}
+/* ---------- photos and videos (js/media.js) ---------- */
+const MEDIA=window.createMedia({esc,inp,uid,today,isJunior:p=>isJunior(p),local:()=>local,cur:()=>cur,players:()=>players,
+  goToConsent(){tab="profile";renderMain();const c=document.getElementById("f-consent-photoVideo");if(c){c.scrollIntoView({block:"center"});c.focus({preventScroll:true})}},
+  // Change a player's file even if the coach has moved on to someone else while a video was uploading.
+  async saveTo(id,change){
+    if(id===cur&&local){change(local);scheduleSave();return}
+    if(!players[id])throw new Error("That player has been deleted.");
+    const p=clone(players[id]);change(p);p.updatedAt=new Date().toISOString();p.report=buildReport(p);
+    await db.collection("players").doc(id).set(p);players[id]=p}});
 /* ---------- derived ---------- */
 function safety(p){
   const b=p.bowling, reasons=[], concerns=[];let risk=false;
@@ -443,6 +469,7 @@ function renderPanel(){
   const el=$("#panel");if(!el)return;
   el.innerHTML=({overview:panelOverview,profile:panelProfile,skills:panelSkills,bowling:panelBowling,idp:panelIDP,training:panelTraining,dismissals:panelDismissals,reviews:panelReviews}[tab])();
   if(tab==="skills")drawRadar();
+  MEDIA.hydrate();
 }
 function panelProfile(){const p=local,jr=isJunior(p);
   return `<section class="card"><h3>Player details</h3>
@@ -461,8 +488,9 @@ function panelProfile(){const p=local,jr=isJunior(p);
    <div class="grid wide">${inp("profile.injuries","Current or recent injuries (last two years)",{area:1,ph:"e.g. Side strain June, now pain-free"})}${inp("profile.medical","Medical conditions the coach should know",{area:1,ph:"e.g. Asthma, inhaler in kit bag"})}${inp("profile.otherSports","Other sports played",{area:1,ph:"e.g. Football (keeper), county hockey"})}</div></section>
   <section class="card"><h3>Ambitions and preferences</h3>
    <div class="grid wide">${inp("profile.ambitionSeason","What do you want to achieve this season?",{area:1})}${inp("profile.ambitionLong","Where do you want your cricket to be in 2-3 years?",{area:1})}${inp("profile.enjoy","What do you enjoy most when you play?",{area:1})}${inp("profile.improve","What do you most want to get better at?",{area:1})}${inp("profile.learn","How do you learn best?",{area:1,ph:"Watching, being told, trying it, video…"})}${inp("profile.coachNotes","Coach notes",{area:1})}</div></section>
+  ${MEDIA.card("other")}
   <section class="card"><div class="row"><span class="note">Created ${esc(fmtDate(p.createdAt))}</span><span class="spacer"></span>
-   ${confirmDel?`<span class="confirm">Delete ${esc(p.name||"this player")} and all their records? <button class="btn small danger" type="button" data-act="delYes">Delete</button><button class="btn small" type="button" data-act="delNo">Keep</button></span>`:`<button class="btn small danger" type="button" data-act="delAsk">Delete player</button>`}</div></section>`;
+   ${confirmDel?`<span class="confirm">Delete ${esc(p.name||"this player")} and all their records, photos and videos? <button class="btn small danger" type="button" data-act="delYes">Delete</button><button class="btn small" type="button" data-act="delNo">Keep</button></span>`:`<button class="btn small danger" type="button" data-act="delAsk">Delete player</button>`}</div></section>`;
 }
 /* ---------- skills ---------- */
 const SERIES_COLORS=["var(--s1)","var(--s2)","var(--s3)","var(--s4)","var(--s5)"];
@@ -532,7 +560,8 @@ function panelBowling(){const p=local,b=p.bowling,s=safety(p),lim=ecbLimit(p.age
    <div class="callout" id="effBox">${effHTML(eff)}</div>
    <div class="grid wide">${inp("bowling.video","Video link (https)",{type:"url",ph:"https://…"})}${inp("bowling.notes","Key coaching points and drills",{area:1})}</div>
    ${/^https:\/\//.test(b.video||"")?`<a href="${esc(b.video)}" target="_blank" rel="noopener">Open bowling video</a>`:""}
-  </section>`}
+  </section>
+  ${MEDIA.card("bowling")}`}
 function verdictHTML(s){const cls={bad:"bad",warn:"warn",good:"good",none:""}[s.level];
   const list=[...s.reasons,...s.concerns];
   return `<div class="verdict callout ${cls}"><div><b>${esc(s.label)}</b>${list.length?`<ul>${list.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`:`<div class="note">${s.level==="good"?"All safety checks passed.":"Complete the action type, pain question and every check for a verdict."}</div>`}</div></div>`}
@@ -812,8 +841,7 @@ document.addEventListener("click",e=>{
   switch(act){
     case"delAsk":confirmDel=true;renderPanel();return;
     case"delNo":confirmDel=false;renderPanel();return;
-    case"delYes":{const id=cur;clearTimeout(saveState.timer);saveState.dirty=false;delete players[id];sortOrder();cur=null;local=null;confirmDel=false;renderRoster();renderMain();
-      if(db)db.collection("players").doc(id).delete().catch(()=>banner("Couldn't delete that player. Try again."));return}
+    case"delYes":{t.disabled=true;deletePlayer(cur);return}
     case"addSelf":case"addCoach":{const by=act==="addSelf"?"self":"coach";const a={id:uid(),by,label:L.assessments.some(x=>x.by===by)?"Block review":"Baseline",date:today(),ratings:{}};L.assessments.push(a);editAssess=a.id;seriesOn[a.id]=true;break}
     case"delAssessAsk":delAsk=t.dataset.aid;renderPanel();return;
     case"delAssessNo":delAsk=null;renderPanel();return;
@@ -846,6 +874,13 @@ document.addEventListener("click",e=>{
   }
   scheduleSave();renderMain();
 });
+// Files go first: the storage rules need the player's record to exist to let the coach remove them.
+async function deletePlayer(id){
+  if(db){try{await MEDIA.removeAll(id,players[id])}catch(e){confirmDel=false;if(cur===id)renderPanel();banner("Couldn't delete that player's photos and videos, so their file has been kept. Try again.");return}}
+  if(cur===id){clearTimeout(saveState.timer);saveState.dirty=false;cur=null;local=null;confirmDel=false}
+  delete players[id];sortOrder();renderRoster();if(!cur)renderMain();
+  if(db)db.collection("players").doc(id).delete().catch(()=>banner("Couldn't delete that player. Try again."));
+}
 function onField(e){const el=e.target;if(!local)return;
   if(el.id==="radarMode"){radarMode=el.value;drawRadar();return}
   if(el.id==="pickAssess"){editAssess=el.value;renderPanel();return}

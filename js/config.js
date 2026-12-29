@@ -4,5 +4,9 @@
 window.APP_CONFIG = {
   supabaseUrl: "https://ycdecacqvwkepmjzuqrl.supabase.co",
   supabaseAnonKey: "sb_publishable_jhBYoXE5d9V-YI8u6OZNjg_nEcqMbuv",
-  clubName: "Fledbury CC"
+  clubName: "Fledbury CC",
+  // Photo and video limits. These match the Supabase free plan: raise them if you upgrade.
+  // mediaMaxMB must also be raised on the bucket (supabase/schema.sql) and in Storage settings.
+  mediaMaxMB: 50,
+  mediaTotalMB: 1024
 };
