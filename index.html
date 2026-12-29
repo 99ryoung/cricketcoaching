@@ -247,7 +247,7 @@ const AGE_GROUPS=["U9","U10","U11","U12","U13","U14","U15","U16","U17","U18","U1
 const SKILLS=[
  {key:"bat",name:"Batting",items:[["bat_grip","Grip, stance and set-up"],["bat_ff","Front-foot drives"],["bat_bf","Back-foot play (pull, cut)"],["bat_pace","Playing pace"],["bat_off","Playing the off side"],["bat_leg","Playing the leg side"],["bat_spin","Playing spin"],["bat_run","Running between the wickets"],["bat_rot","Rotating the strike"],["bat_power","Boundary and power hitting"]]},
  {key:"shots",name:"Batting shots",detailOnly:true,items:[["sh_fd","Forward defensive"],["sh_cover","Cover drive"],["sh_square","Square drive"],["sh_on","On drive"],["sh_cut","Cut"],["sh_late","Late cut"],["sh_pull","Pull"],["sh_hook","Hook"],["sh_glance","Leg glance"],["sh_sweep","Sweep"],["sh_lap","Lap sweep"],["sh_slog","Slog sweep"],["sh_scoop","Scoop"],["sh_ramp","Ramp"]]},
- {key:"bowl",name:"Bowling",items:[["bowl_acc","Line and length accuracy"],["bowl_seampos","Seam position"],["bowl_pace","Pace or spin and drift"],["bowl_var","Variations"],["bowl_new","New ball, swing and seam"],["bowl_death","Bowling at the death"],["bowl_spell","Consistency over a spell"]]},
+ {key:"bowl",name:"Bowling",items:[["bowl_runup","Run-up"],["bowl_acc","Line and length accuracy"],["bowl_seampos","Seam position"],["bowl_pace","Pace or spin and drift"],["bowl_var","Variations"],["bowl_new","New ball, swing and seam"],["bowl_death","Bowling at the death"],["bowl_spell","Consistency over a spell"]]},
  {key:"field",name:"Fielding",items:[["fld_close","Close catching"],["fld_slip","Slip catching"],["fld_high","High catches"],["fld_ground","Ground fielding and pick-up"],["fld_throw","Throwing accuracy"],["fld_dist","Throwing distance"],["fld_antic","Anticipation and backing up"]]},
  {key:"wk",name:"Wicket-keeping",items:[["wk_back","Standing back to pace"],["wk_up","Standing up to spin"],["wk_feet","Footwork and movement"],["wk_upseam","Standing up to seam bowlers"],["wk_catchup","Catching when stood up"],["wk_stump","Stumpings"],["wk_runout","Run-outs"]]},
  {key:"fit",name:"Fitness",items:[["fit_speed","Speed (sprinting between wickets)"],["fit_agility","Agility and change of direction"],["fit_endur","Endurance across a full innings or day"],["fit_strength","Strength"],["fit_power","Power (jumping, throwing, hitting)"],["fit_mobility","Flexibility and mobility"],["fit_core","Core stability and balance"]]},
@@ -500,8 +500,9 @@ function drawRadar(){const box=$("#radarSvg");if(!box)return;const {axes,series}
     const [lx,ly]=pt(i,11.6);const anchor=Math.abs(lx-cx)<8?"middle":lx>cx?"start":"end";
     const words=wrapLabel(ax,radarMode==="overview"?14:16);
     g+=`<text x="${lx}" y="${ly-(words.length-1)*9.5+5}" text-anchor="${anchor}" font-size="17" font-weight="600" fill="var(--fg)">${words.map((w,j)=>`<tspan x="${lx}" dy="${j?19:0}">${esc(w)}</tspan>`).join("")}</text>`});
+  // Unrated skills are skipped, not drawn as 0, so older assessments keep their shape when a skill is added.
   series.forEach(s=>{const pts=s.vals.map((v,i)=>pt(i,v??0));
-    g+=`<polygon points="${pts.map(p=>p.join(",")).join(" ")}" fill="${s.color}" fill-opacity=".14" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    g+=`<polygon points="${pts.filter((_,i)=>s.vals[i]!=null).map(p=>p.join(",")).join(" ")}" fill="${s.color}" fill-opacity=".14" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round"/>`;
     pts.forEach((p,i)=>{if(s.vals[i]!=null)g+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="${s.color}"><title>${esc(s.name)}: ${esc(axes[i])} ${s.vals[i].toFixed(1)}</title></circle>`})});
   box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Spider chart of skill ratings out of 10">${g}</svg>${series.length?"":`<p class="note" style="text-align:center">Tick an assessment below to draw it.</p>`}`;
   drawTable(axes,series);
@@ -626,6 +627,9 @@ function suggestions(p){
     if(low("bowl_acc")||low("bowl_spell"))add({pri:1,corner:"Technical",area:"Bowling",title:"Line, length and consistency",why:"Ratings: "+sc(["bowl_acc","bowl_spell","fit_endur"])+".",
       goal:"Hit a good-length target consistently over a full spell",measure:"4 of 6 balls in the target area in each over of a "+(jr?"spell within ECB limits":"6-over spell"),
       acts:[["Target bowling: cones on a good length, score each over","Player"],["Repeatable run-up: mark it and check it each net","Player"]]});
+    if(low("bowl_runup"))add({pri:2,corner:"Technical",area:"Bowling",title:"Run-up",why:"Ratings: "+sc(["bowl_runup"])+".",
+      goal:"Run in with a smooth, balanced rhythm and hit the crease the same way every ball",measure:"No no-balls, and the front foot lands in the same spot on 5 of 6 balls from a marked run-up",
+      acts:[["Measure and mark the run-up, then run through without a ball until the landing spot is consistent","Player"],["Film the approach side-on and check rhythm, balance and speed into the crease","Coach"]]});
     if(low("bowl_seampos"))add({pri:2,corner:"Technical",area:"Bowling",title:"Seam position",why:"Ratings: "+sc(["bowl_seampos"])+".",
       goal:fam==="seam"?"Present an upright seam at release":"Control seam angle and revolutions at release",measure:"Video shows the intended seam position on 4 of 6 balls",
       acts:[["Seam-up flicks to a partner, 20 a day","Player"],["Slow-motion release check on video","Coach"]]});
@@ -1003,7 +1007,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-act]
   else if(a==="importResp"){const r=pending.find(x=>x.id===t.dataset.rid);if(!r)return;mergeResponse(r);scheduleSave();try{await window.coachBackend.markImported(r.id)}catch(_){}pending=pending.filter(x=>x.id!==r.id);seriesOn={};renderRoster();renderMain()}
   else if(a==="dropResp"){if(t.dataset.sure!=="1"){t.dataset.sure="1";t.textContent="Tap again to discard";return}try{await window.coachBackend.deleteResponse(t.dataset.rid)}catch(_){}pending=pending.filter(x=>x.id!==t.dataset.rid);renderRoster();addAppBits()}
 });
-const REPORT_V=3;
+const REPORT_V=4;
 const _open=open;open=function(id){inviteOpen=false;reportOpen=false;_open(id);if(local&&(!local.report||local.report.v!==REPORT_V))scheduleSave()};
 window.addEventListener("focus",refreshPending);setInterval(()=>{if(document.visibilityState==="visible")refreshPending()},120000);
 document.getElementById("signOut").addEventListener("click",()=>window.coachBackend.signOut());
