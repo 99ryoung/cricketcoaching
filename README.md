@@ -38,6 +38,17 @@ No build step: it's plain HTML and JavaScript, with data stored in Supabase.
 ## Notes for changes
 `js/shared.js` copies the skill lists from `index.html` for the questionnaire. If you change skills in one, change the other.
 
+## Photos and videos
+
+The **Bowling action** tab has a photo and video section for showing things like lateral flexion or an open front knee.
+**Player profile** has one for everything else. Each item has what it shows, a coaching point and a date.
+- Files go in a private Supabase Storage bucket, `player-media`, one folder per player. Only the coach who owns the player can open them, through links that expire after an hour. They are never in the player view.
+- Juniors need **Consent for photos and video** ticked in Player profile before anything can be added.
+- Photos are shrunk to 2000 pixels before upload, which also removes their location data. Videos are stored as filmed.
+- The Supabase free plan allows 50 MB per file and 1 GB in total. The limits are in `js/config.js`.
+- Deleting a player deletes their photos and videos.
+- Needs the photos and videos block at the end of `supabase/schema.sql`. The code is in `js/media.js`.
+
 ## Player view (r.html)
 
 On a player's page, click **Player view → Create player view** to get a private, read-only link (`r.html#r=CODE`).
